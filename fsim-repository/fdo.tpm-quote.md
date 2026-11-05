@@ -72,6 +72,60 @@ signing key, so any software with TPM access could sign a forged
 | o <-- d | `fdo.tpm-quote:eventlog` | TBD | Event log (TCG PC Client / IMA), chunked |
 | o <-- d | `fdo.tpm-quote:error` | TBD | Error indication |
 
+## Device Key authPolicy supported by this module
+
+The Device Key's authPolicy does not matter for onboarding (signing uses
+the USER role with an empty authValue), but `TPM2_Certify` of the Device
+Key needs its ADMIN role, which the authPolicy controls. The device can
+satisfy a policy only if it knows how the digest was formed, so this
+module supports a fixed list of policies, identified by their digest
+(read with `TPM2_ReadPublic`). Securing FDO Credentials in the TPM leaves
+the authPolicy free for onboarding and RECOMMENDS policy 1 for keys
+created for FDO.
+
+| # | Policy | Digest (SHA-256 nameAlg) | Device procedure for `TPM2_Certify` |
+|:--|:-------|:-------------------------|:------------------------------------|
+| 1 | FDO Device Key policy (TPM spec Table 12): `PolicyCommandCode(TPM_CC_Certify)` | `048e9a3a...c65850` (SHA-384: `a7108d53...1019a`) | policy session; `TPM2_PolicyCommandCode(TPM_CC_Certify)`; use it as the Device Key's authorization |
+| 2 | TCG `IDevIDKeyPolicy`, IDevID (signing key) form (TCG "TPM 2.0 Keys for Device Identity and Attestation" v1.1, Table 24) | `ad6b3a2284fd698a0710bf5cc1b9bdf15e2532e3f601fa4b93a6a8fa8de579ea` | policy session; `TPM2_PolicySecret(TPM_RH_ENDORSEMENT)`; `TPM2_PolicyCommandCode(TPM_CC_Certify)`; `TPM2_PolicyOR` over the four branch digests below |
+
+Policy 2 branch digests, SHA-256 (TCG Tables 19-22), in `TPM2_PolicyOR`
+order:
+
+| Branch | Digest |
+|:-------|:-------|
+| PolicyUser = `PolicySecret(TPM_RH_ENDORSEMENT)` | `837197674484b3f81a90cc8d46a5d724fd52d76e06520b64f2a1da1b331469aa` |
+| PolicyCertify = H(PolicyUser \|\| `TPM_CC_PolicyCommandCode` \|\| `TPM_CC_Certify`) | `b2a69e6391e2684a0fe752d39e14acd2e5cb922e4bd035830eea31f2aabe9870` |
+| PolicyActivateCredential | `cd9917cf18c3848c3a2e606986a066c68142f9bc2710a278287a650ca3bbf245` |
+| PolicyDelegationNV, signing key (`PolicyAuthorizeNV`, Policy Index I-1 `0x01C90010`) | `629c50b05f1adb5b4297feb241549d4217a1c792c162feb861022def88fa9501` |
+
+(The SHA-256 PolicyUser, PolicyCertify and both IDevIDKeyPolicy values
+were recomputed from the branch digests and match the TCG tables. The
+IAK form of `IDevIDKeyPolicy`, `5437182326e414fca797d5f174615a1641f61255797c3a2b22c21d120b2d1e07`,
+differs only in the delegation index; it matters if the IAK itself is
+used, see "Long-term: IAK / IDevID". SHA-384/512 values: TCG Table 24.)
+
+Rules (draft):
+
+- **Policy 2 needs the endorsement hierarchy authorization**: the TCG
+  Certify branch is gated by the Privacy Administrator
+  (`PolicySecret(TPM_RH_ENDORSEMENT)`). The device uses an empty
+  endorsementAuth (the usual default); if it is set, the device module
+  needs it by local configuration (out of scope).
+- **Any other digest** (including empty) means the Device Key cannot be
+  certified by this module. The device reports it before doing any work:
+  `error` with a "device key not certifiable" code and the digest, and
+  the Owner treats the evidence as unavailable (it decides by policy
+  whether to continue onboarding). An empty authPolicy never permits
+  `TPM2_Certify`.
+- The Owner learns which policy applied from the Device Key public area
+  in the evidence (`DAKPublic`, whose authPolicy it can check against
+  the table), and MAY require a particular one.
+- New entries are added to this table by revising this module (e.g.
+  LDevID policies, or SHA-512 forms).
+
+Reference implementation status: policy 1 is implemented and tested
+(swtpm, K800 Intel PTT). Policy 2 is specified here, not implemented.
+
 ## Open questions
 
 - [ ] Nonce binding: is an Owner nonce enough (the module runs inside
@@ -104,9 +158,11 @@ signing key, so any software with TPM access could sign a forged
       for reuse after onboarding.
 - [ ] Event log transport: reuse the chunking strategy
       ([chunking-strategy.md](chunking-strategy.md)); which log formats.
-- [ ] Devices whose Device Key has an empty authPolicy (TPM2_Certify not
-      possible): the error to report, and whether the Owner can fall
-      back to `TPM2_CertifyCreation` evidence supplied at manufacture.
+- [x] Devices whose Device Key cannot be certified (empty or
+      unrecognized authPolicy): reported with an `error` (see "Device Key
+      authPolicy supported by this module"). Still open: whether the
+      Owner can fall back to `TPM2_CertifyCreation` evidence supplied at
+      manufacture, and the exact error code.
 - [ ] Hash banks: let the Owner pick a bank, or report every
       allocated bank.
 - [ ] Relationship to IETF RATS / EAT evidence formats: carry raw TPM
@@ -219,12 +275,13 @@ What it would take:
 
 Open questions for the IAK path:
 
-- [ ] IDevID template vs the FDO Device Key template. TCG recoverable
-      templates use `IDevIDKeyPolicy` = PolicyOR(PolicySecret(endorsement),
-      PolicyCommandCode(Certify), PolicyCommandCode(ActivateCredential),
-      PolicyAuthorizeNV delegation) and let the Privacy Administrator set
-      an authValue; FDO's Device Key uses PolicyCommandCode(Certify) and
-      empty-auth signing. Can an existing IDevID be the Device Key as is?
+- [~] IDevID template vs the FDO Device Key template. Partly answered
+      (2026-11-05): the authPolicy no longer matters for FDO onboarding
+      (TPM spec, branch `bgoodman-tpm` 7ee61b2), and this module accepts
+      the TCG `IDevIDKeyPolicy` (policy 2 above). Still open: the TCG
+      templates let the Privacy Administrator set an authValue, while
+      FDO signs with an empty one (the TPM spec's existing authValue
+      guidance applies); IDevID nameAlg/curve vs DCTPM `DeviceKeyType` 1.
 - [ ] IAK certificate from the voucher or from TPM NV (or both, with the
       voucher copy as the manufacturer's endorsement).
 - [ ] Whether the FDO manufacturer key and the OEM IAK CA are the same
