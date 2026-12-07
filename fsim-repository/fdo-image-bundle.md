@@ -110,8 +110,14 @@ Defined methods:
 | `bmo` | The file is sent with `fdo.bmo` (inline). |
 | `payload` | The file is sent with `fdo.payload` under its MIME type. |
 
-Reserved names, to be specified separately: `nbd` (the Owner serves the file as a read-only network
-block device and sends the installer a descriptor payload saying where), `url` (the installer
+| `nbd` | The Owner serves the file read-only over NBD (with a dm-verity hash tree) and sends the installer an `application/vnd.fdo.nbd-media+json` descriptor via `fdo.payload` in its place: `fdo-delivery-nbd.md`. |
+
+Listing several methods states the installer's preference; listing one makes it required (e.g. a
+device too small to receive the whole media inline lists only `nbd`). An Owner that supports more
+than one of the listed methods SHOULD let its operator choose per device (e.g. `payload` when the
+device cannot reach the NBD server) and SHOULD show which methods a bundle supports.
+
+Reserved names, to be specified separately: `url` (the installer
 fetches the file from a URL the Owner sends, verified by hash), `meta` (an Owner- or vendor-signed
 meta-payload pointing at the content, as in `fdo.bmo` meta delivery). A method that needs the
 Owner to send extra information names that information's MIME type, e.g.:
