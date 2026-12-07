@@ -347,6 +347,7 @@ ResultMessage = [
 | Type | Flow Pattern | Description |
 |------|------|-------------|
 | `password` | Provisioned | Username/password credentials |
+| `authorized_key` | Provisioned | Public key the device installs so its holder can log in to an account (e.g. SSH `authorized_keys`) |
 | `api_key` | Provisioned | API keys or bearer tokens |
 | `oauth2_client_secret` | Provisioned | OAuth2 client credentials (shared secret) |
 | `bearer_token` | Provisioned | Pre-signed JWT or bearer tokens |
@@ -360,6 +361,7 @@ ResultMessage = [
 ### Use Cases
 
 - Username/password for system accounts
+- Remote-login access: a public key installed for an account (e.g. an operator's SSH key), with the account's role
 - API keys for cloud services
 - OAuth2 client credentials (client_id + client_secret)
 - Pre-signed JWT or bearer tokens
@@ -381,7 +383,7 @@ Device → Owner: credential-result
     0: total_size: uint
     ? 1: hash_alg: int           ; COSE hash algorithm identifier
     -1: credential_id: tstr      ; e.g., "api-key-production"
-    -2: credential_type: CredentialType  ; 1=password, 2=secret (for provisioned)
+    -2: credential_type: CredentialType  ; 1=password, 2=secret, 6=authorized_key (for provisioned)
     ? -4: endpoint_url: tstr     ; Service endpoint URL where credential is used
 }
 ```
@@ -392,12 +394,16 @@ Device → Owner: credential-result
 
 ```cddl
 ; Unified credential type identifiers for all flows (integers)
-CredentialType = 1 / 2 / 3 / 4 / 5
+CredentialType = 1 / 2 / 3 / 4 / 5 / 6
 ; 1 = password (provisioned - PasswordCredential)
 ; 2 = secret (provisioned - SecretCredential)
 ; 3 = x509_cert (enrolled - X509CertRequest/Response)
 ; 4 = server_generated_key (enrolled - ServerKeyRequest/Response)
 ; 5 = ssh_public_key (registered - SSHPublicKey)
+; 6 = authorized_key (provisioned - AuthorizedKeyCredential)
+
+; Account roles for authorized_key
+AccountRole = "admin" / "user" / "guest"
 
 ; Hash algorithms for password storage
 HashAlgorithm = "bcrypt" / "pbkdf2" / "scrypt" / "argon2" / tstr
@@ -424,6 +430,46 @@ PasswordCredential = {
 }
 ```
 
+**For authorized_key type:**
+
+The owner grants the holder of a key pair login access to an account on the device: the device
+installs the public key for `username` (for SSH: that account's `authorized_keys`). This is the
+owner → device counterpart of `ssh_public_key`, which goes device → owner.
+
+```cddl
+AuthorizedKeyCredential = {
+    public_key: tstr,           ; one public key, OpenSSH authorized_keys format ("ssh-ed25519 AAAA... comment")
+    username: tstr,             ; account the key logs in to
+    role: AccountRole,          ; "admin", "user" or "guest"
+    ? create_account: bool,     ; create the account if it does not exist (default false)
+    ? comment: tstr             ; free text, e.g. who the key belongs to
+}
+```
+
+`role` states the account's privilege in OS-neutral terms; the device maps it to its own
+mechanism:
+
+| role | Meaning | e.g. Linux | e.g. Windows |
+|------|---------|------------|--------------|
+| `admin` | Full administrative rights | member of the sudo / wheel group (sudo without a password, since the account logs in by key) | member of Administrators |
+| `user` | Ordinary account | no extra groups | member of Users |
+| `guest` | Restricted account | no extra groups; MAY restrict further | member of Guests |
+
+The device:
+
+- MUST install the key only for `username`, and MUST NOT change other accounts.
+- MUST refuse (error result) a credential it cannot apply: unknown `role`, malformed or
+  unsupported key, an account that does not exist when `create_account` is false or absent, or a
+  `username` its policy rejects (e.g. system accounts).
+- MUST NOT lower the privilege of an existing account it did not create, and SHOULD NOT raise it
+  beyond `role`.
+- MAY defer applying the credential (e.g. an installer applies it to the system it installs) but
+  MUST report failure through its normal error reporting if it later cannot apply it.
+
+One credential carries one key; several keys (or several accounts) are several credentials,
+each with its own `credential_id` (e.g. `ssh-key-<fingerprint>`). Re-provisioning the same
+`credential_id` replaces that key.
+
 **For unified secret type (api_key, oauth2, jwt, bearer_token):**
 
 ```cddl
@@ -448,6 +494,28 @@ The `type` field is a hint for the client application and is opaque to the FDO p
 **Note:** Implementations are free to define additional secret types as needed for their specific requirements.
 
 **Note:** The FDO protocol treats the `secret` as an opaque string. The `type` and `endpoint` fields are provided for client convenience only.
+
+### Example: Provisioned Credentials - Authorized Key
+
+```
+Owner → Device:
+fdo.credentials:credential-begin = {
+    0: 118,
+    -1: "ssh-key-2f1c9a",
+    -2: 6                      ; authorized_key
+}
+
+Owner → Device:
+fdo.credentials:credential-data-0 = <CBOR bstr containing AuthorizedKeyCredential: {"public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGbV... operator@laptop", "username": "operator", "role": "admin", "create_account": true}>
+
+Owner → Device:
+fdo.credentials:credential-end = {
+    0: 0
+}
+
+Device → Owner:
+fdo.credentials:credential-result = [0, "key installed for operator (admin)"]
+```
 
 ### Example: Provisioned Credentials - Unified Secret
 
