@@ -43,6 +43,8 @@ files:
   author (e.g. the OS vendor) and the Owner MUST use it unchanged. Otherwise the Owner computes the
   tree over the media itself (`veritysetup format --no-superblock`), which roots trust in the Owner.
   The `verity_tree` file is not delivered by itself; it is served as the hash export.
+- The verity data block size is the sector size of the verified device: for ISO 9660 media it MUST
+  be 2048 (a 4096-byte data block size makes the media unmountable).
 
 ## Owner responsibilities
 
