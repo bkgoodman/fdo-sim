@@ -38,7 +38,8 @@ description: Fedora 44 Server, unattended install via kickstart
 requires: []                      # features the Owner MUST support to use this bundle (see Extensibility)
 files:
   - path: fedora-44-server-dvd-fdo.efi
-    role: uki
+    role: boot
+    mime: application/efi       # fdo.bmo image_type
   - path: Fedora-Server-dvd-x86_64-44.iso
     role: media
   - path: kickstart.ks
@@ -72,9 +73,9 @@ mime:                             # file name pattern -> MIME type, for files wi
 | Field | Req. | Meaning |
 |---|---|---|
 | `path` | yes | Path in the bundle. |
-| `role` | yes | `uki`, `media`, `config`, `payload`, `icon`; `package` in package manifests (below). |
-| `mime` | no | MIME type sent to the device. Default: the first matching `mime` pattern; a file with no MIME type and a role that is delivered is an error. |
-| `delivery` | no | Delivery methods in order of preference (below). Default: `[bmo]` for `uki`, `[payload]` for `media`, `config`, `payload`. |
+| `role` | yes | `boot`, `media`, `config`, `payload`, `icon`; `package` in package manifests (below). |
+| `mime` | no | MIME type sent to the device: for `boot`, the `fdo.bmo` `image_type`; for files delivered by `fdo.payload`, the payload MIME type. Default: the first matching `mime` pattern; then, for `boot` only, `application/efi`. A delivered file with no MIME type is an error. |
+| `delivery` | no | Delivery methods in order of preference (below). Default: `[bmo]` for `boot`, `[payload]` for `media`, `config`, `payload`. |
 | `editable` | no | `config` only: the Owner MAY offer the file for editing (default false). |
 | `template` | no | The file contains Owner-substituted placeholders (reserved; no placeholders are defined yet). |
 | `sha256` | no | Hex SHA-256 of the file; if present the Owner MUST check it on import. |
@@ -84,14 +85,14 @@ Roles:
 
 | Role | Count | Delivered | Meaning |
 |---|---|---|---|
-| `uki` | exactly 1 | `fdo.bmo`, before everything else | The installer image the device boots (UEFI application, e.g. a UKI or a WinPE stub). |
+| `boot` | exactly 1 | `fdo.bmo`, before everything else | The image `fdo.bmo` delivers in phase 1: what the device's firmware boots, flashes or writes, as its `mime` (the `fdo.bmo` `image_type`) says. E.g. a UEFI application (UKI, WinPE stub: `application/efi`), a bootable ISO or raw disk image, or device firmware (`application/vnd.fdo.firmware-image`). See `fdo.bmo.md` §Supported Image Types. `uki` is accepted as an alias. |
 | `media` | 0..1 | yes | The install media (ISO, WIM, ...). |
 | `config` | 0..1 | yes | The primary install configuration; the one an Owner shows in its UI. |
 | `payload` | 0..n | yes | Any other file for the installer, delivered as-is under its MIME type. |
 | `icon` | 0..1 | never | SVG (preferred) or PNG, at most 1 MiB, square. |
 | `package` | 1 | yes | Package manifests only (see Per-device packages): a native OS package for the installed system. |
 
-Delivery order is the order of `files`, with the `uki` first. Per-device additions (packages,
+Delivery order is the order of `files`, with the `boot` file first. Per-device additions (packages,
 credentials) chosen by the Owner come after the bundle's files; they are not part of the bundle.
 The installer decides what to do with each file; files it does not understand are refused with
 an error result (fdo.payload), which the Owner reports.
@@ -158,7 +159,7 @@ version: "1.0"
 os: { family: windows, name: Windows Server 2025 Standard (Core), version: "2025", vendor: Microsoft }
 arch: amd64
 files:
-  - { path: windows-server-2025-fdo.efi, role: uki }
+  - { path: windows-server-2025-fdo.efi, role: boot, mime: application/efi }
   - { path: windows-server-2025-standard-core.wim, role: media, mime: application/vnd.microsoft.wim }
   - { path: unattend.xml, role: config, editable: true, mime: application/vnd.microsoft.unattend+xml }
   - { path: icon.svg, role: icon }
@@ -173,11 +174,24 @@ version: "1.0"
 os: { family: ubuntu, name: Ubuntu 26.04.1 LTS + ROS 2 Lyrical, version: "26.04.1", vendor: Canonical }
 arch: amd64
 files:
-  - { path: ubuntu-26.04.1-ros2-lyrical-fdo.efi, role: uki }
+  - { path: ubuntu-26.04.1-ros2-lyrical-fdo.efi, role: boot, mime: application/efi }
   - { path: ubuntu-26.04.1-live-server-amd64.iso, role: media }
   - { path: autoinstall-ros2.yaml, role: config, editable: true, mime: application/vnd.canonical.autoinstall+yaml }
   - { path: ros2-lyrical-apt-bundle.tar, role: payload, mime: application/vnd.ros2.apt-bundle+tar }
   - { path: icon.svg, role: icon }
+```
+
+Embedded device whose phase 1 is a firmware update (no OS installer):
+
+```yaml
+format_version: 1
+name: acme-gw200-firmware
+version: "4.2.1"
+os: {family: acme-gw, name: ACME GW200 firmware, version: "4.2.1", vendor: ACME}
+arch: arm64
+files:
+  - {path: gw200-4.2.1.fw, role: boot, mime: application/vnd.fdo.firmware-image}
+  - {path: gw200-defaults.json, role: config, editable: true, mime: application/vnd.acme.gw-config+json}
 ```
 
 ## Per-device packages (not part of a bundle)

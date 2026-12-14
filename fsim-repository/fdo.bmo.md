@@ -615,6 +615,19 @@ BMO-specific points:
 | `application/x-pxe` | PXE boot image |
 | `application/x-ipxe-script` | iPXE boot script |
 
+### Firmware Images
+
+| MIME Type | Description |
+|-----------|-------------|
+| `application/vnd.fdo.firmware-image` | Device firmware to be written (flashed) by the device, not booted |
+
+The payload format is device-specific (e.g. a vendor capsule or a signed update package); the
+device MUST verify it according to its own firmware-update rules (the FDO channel authenticates the
+Owner, not the image's suitability for this hardware) and NAKs it with error code 1 (image type not
+supported) if it cannot apply it. On success the device writes the firmware and reports the result in
+`image-ack`; whether it then resets is device policy. A device advertises support in
+`fdo.bmo:supported-types` like any other type.
+
 ### UEFI Secure Boot Database Operations
 
 These image types enable enrollment of certificates into UEFI Secure Boot databases. Firmware that does not support database modification SHOULD NAK these with error code 7 (DB Modification Not Supported).
