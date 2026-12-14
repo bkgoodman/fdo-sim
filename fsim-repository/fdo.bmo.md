@@ -94,11 +94,11 @@ By the letter of the FDO protocol this is a *successful* TO2: mutual authenticat
 
 Specifically, an implementation of this module:
 
-- MUST track whether any BMO operation actually took effect during the session — an image accepted and chainloaded, or at least one `set` parameter successfully applied.
+- MUST track whether any BMO operation actually took effect during the session — an image accepted and chainloaded, a verified image written to flash (e.g. `application/vnd.fdo.firmware-image`) or to a Secure Boot database, or at least one `set` parameter successfully applied.
 - MUST NOT set any persistent "onboarding complete" indicator if no such operation occurred.
 - SHOULD treat the session as a **no-op** and re-attempt onboarding, subject to the platform's normal retry policy.
 
-This rule is decidable locally: the firmware always knows whether it chainloaded an asset or mutated a BIOS setting.
+This rule is decidable locally: the firmware always knows whether it chainloaded an asset, wrote an image to flash, or mutated a BIOS setting.
 
 **Why this belongs in `fdo.bmo` specifically.** This module is the pre-OS, firmware-resident case. A device in this state typically has no OS installed and has FDO boot as its only viable boot target, so the platform's ordinary boot path leads back into FDO on the next power cycle. Making the no-op rule explicit turns that from accidental behavior into specified behavior, and prevents an implementation from recording spurious completion and thereby stranding the machine with no bootable target.
 
@@ -879,7 +879,7 @@ Owner                           Device (Firmware)
 - Validate BIOS parameter names and values before applying
 - Return appropriate response codes for each BIOS parameter
 - NAK with error code 14 if `delivery_mode` is not supported
-- **Treat a TO2 session in which no image was booted and no BIOS parameter was applied as a no-op; MUST NOT record onboarding as complete on the basis of TO2 protocol success alone (see [No-Op Completion](#no-op-completion))**
+- **Treat a TO2 session in which no image was booted or written to flash and no BIOS parameter was applied as a no-op; MUST NOT record onboarding as complete on the basis of TO2 protocol success alone (see [No-Op Completion](#no-op-completion))**
 
 **SHOULD**:
 
