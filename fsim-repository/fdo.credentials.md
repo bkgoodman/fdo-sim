@@ -438,27 +438,38 @@ owner → device counterpart of `ssh_public_key`, which goes device → owner.
 
 ```cddl
 AuthorizedKeyCredential = {
-    public_key: tstr,           ; one public key, OpenSSH authorized_keys format ("ssh-ed25519 AAAA... comment")
-    username: tstr,             ; account the key logs in to
-    role: AccountRole,          ; "admin", "user" or "guest"
-    ? create_account: bool,     ; create the account if it does not exist (default false)
-    ? comment: tstr             ; free text, e.g. who the key belongs to
+    -1: public_key: tstr,       ; one public key, OpenSSH authorized_keys format ("ssh-ed25519 AAAA... comment")
+    -2: username: tstr,         ; account the key logs in to
+    -3: role: AccountRole,      ; "admin", "user" or "guest"
+    ? -4: create_account: bool, ; create the account if it does not exist (default false)
+    ? -5: comment: tstr,        ; free text, e.g. who the key belongs to
+    ? -6: admin_reauth: bool    ; role "admin" only: using admin rights requires re-authentication (default false)
 }
 ```
 
-`role` states the account's privilege in OS-neutral terms; the device maps it to its own
-mechanism:
+`role` is a text string so that it is self-describing and can be extended (a device refuses a role
+it does not know). It states the account's privilege in OS-neutral terms; **what a role means on a
+given OS is OS-specific**, and the device maps it to its own mechanism. The columns "e.g. Linux" and
+"e.g. Windows" are examples, not requirements:
 
-| role | Meaning | e.g. Linux | e.g. Windows |
-|------|---------|------------|--------------|
-| `admin` | Full administrative rights | member of the sudo / wheel group (sudo without a password, since the account logs in by key) | member of Administrators |
-| `user` | Ordinary account | no extra groups | member of Users |
-| `guest` | Restricted account | no extra groups; MAY restrict further | member of Guests |
+| role | Meaning (normative) | e.g. Linux | e.g. Windows |
+|------|---------------------|------------|--------------|
+| `admin` | May perform administrative actions (elevated privilege) | member of the sudo / wheel group | member of Administrators |
+| `user` | Ordinary account without administrative rights | no extra groups | member of Users |
+| `guest` | Restricted account, at most the rights of `user` | no extra groups; MAY restrict further | member of Guests |
+
+`admin_reauth` says whether an `admin` account must re-authenticate to use its administrative
+rights. False (default): it does not; this is the usual case for an account that logs in only by
+key and has no password (e.g. Linux: sudo without a password). True: it must (e.g. Linux: sudo asks
+for the account's password; Windows: UAC asks for credentials). The account then needs a password,
+e.g. a `password` credential (type 1) for the same `username` in the same onboarding; a device that
+cannot give the account a password MUST refuse the credential rather than create an administrator
+that can never use its rights. `admin_reauth` is ignored for other roles.
 
 The device:
 
 - MUST install the key only for `username`, and MUST NOT change other accounts.
-- MUST refuse (error result) a credential it cannot apply: unknown `role`, malformed or
+- MUST refuse (error result) a credential it cannot apply: unknown `role`, `admin_reauth` it cannot honor, malformed or
   unsupported key, an account that does not exist when `create_account` is false or absent, or a
   `username` its policy rejects (e.g. system accounts).
 - MUST NOT lower the privilege of an existing account it did not create, and SHOULD NOT raise it
@@ -506,7 +517,7 @@ fdo.credentials:credential-begin = {
 }
 
 Owner → Device:
-fdo.credentials:credential-data-0 = <CBOR bstr containing AuthorizedKeyCredential: {"public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGbV... operator@laptop", "username": "operator", "role": "admin", "create_account": true}>
+fdo.credentials:credential-data-0 = <CBOR bstr containing AuthorizedKeyCredential: {-1: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGbV... operator@laptop", -2: "operator", -3: "admin", -4: true}>
 
 Owner → Device:
 fdo.credentials:credential-end = {
@@ -760,9 +771,22 @@ SSHPublicKey = {
     -1: public_key: tstr,       ; OpenSSH or RFC 4716 format public key
     ? -2: username: tstr,          ; Username account for SSH access
     ? -3: key_type: tstr,         ; rsa, ed25519, ecdsa, dsa
-    ? -4: comment: tstr           ; Key comment/description
+    ? -4: comment: tstr,          ; Key comment/description
+    ? -5: purpose: SSHKeyPurpose  ; what the key is for (default "client")
 }
+
+SSHKeyPurpose = "client" / "host"
 ```
+
+`purpose` says what the device uses the key for, so that the owner stores and uses it correctly:
+
+| purpose | Key | Owner typically |
+|---------|-----|-----------------|
+| `client` (default) | A key the device uses to log in to other systems | adds it to `authorized_keys` on its servers |
+| `host` | The device's own SSH server host key | records it as the device's known host key (e.g. `known_hosts`), to authenticate the device when connecting to it |
+
+A device sends one credential per host key (one per key algorithm). The owner MUST NOT install a
+`host` key as a login key.
 
 - SSH public key in OpenSSH format (e.g., "ssh-rsa AAAAB3NzaC1...")
 - Or SSH public key in RFC 4716 format
