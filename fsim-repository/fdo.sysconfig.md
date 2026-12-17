@@ -1,5 +1,13 @@
 # fdo.sysconfig - System Configuration FSIM
 
+> **Deprecated (2026-12-17).** OS-neutral install settings are delivered by the Owner filling
+> **setting placeholders** in the OS image bundle's install configuration (see
+> [fdo-image-bundle.md §Settings](fdo-image-bundle.md#settings-placeholders)), which works with any
+> OS installer unchanged. The standard parameter names of this document (`hostname`, `timezone`,
+> `locale`, `language`, `ntp-server`) live on there as the standard setting names. This FSIM is kept for
+> reference; new implementations should not use it.
+
+
 Copyright &copy; 2026 Dell Technologies and FIDO Alliance
 Author: Brad Goodman, Dell Technologies
 

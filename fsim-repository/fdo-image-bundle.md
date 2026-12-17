@@ -77,7 +77,7 @@ mime:                             # file name pattern -> MIME type, for files wi
 | `mime` | no | MIME type sent to the device: for `boot`, the `fdo.bmo` `image_type`; for files delivered by `fdo.payload`, the payload MIME type. Default: the first matching `mime` pattern; then, for `boot` only, `application/efi`. A delivered file with no MIME type is an error. |
 | `delivery` | no | Delivery methods in order of preference (below). Default: `[bmo]` for `boot`, `[payload]` for `media`, `config`, `payload`. |
 | `editable` | no | `config` only: the Owner MAY offer the file for editing (default false). |
-| `template` | no | The file contains Owner-substituted placeholders (reserved; no placeholders are defined yet). |
+| `template` | no | The file contains setting placeholders the Owner fills in before delivery (see [Settings](#settings-placeholders)). Default: true for `config`, false otherwise. |
 | `sha256` | no | Hex SHA-256 of the file; if present the Owner MUST check it on import. |
 | `description` | no | Display. |
 
@@ -147,6 +147,69 @@ Owner to send extra information names that information's MIME type, e.g.:
   role it does not know (a file whose role is unknown cannot be handled safely).
 - **`format_version`** increases only for changes that old Owners would get wrong despite the rules
   above; an Owner MUST refuse a `format_version` it does not support.
+
+## Settings (placeholders)
+
+An install configuration is OS-specific (kickstart, autoinstall, Agama, unattend, ...), but the
+settings an operator usually wants to change are not. A bundle's `config` (and any file with
+`template: true`) can mark them with **placeholders**; the Owner fills them in per device before it
+delivers the file, so an operator sets "hostname" the same way for every OS and the values stay with
+the device when its OS changes. The device and installer see an ordinary config file.
+
+### Syntax
+
+```
+{{key}}                         value required (no default)
+{{key|default}}                 default used when the device has no value
+{{key|default|opt1|opt2|...}}   value must be one of the options; default (if any) is one of them
+{{key||opt1|opt2}}              one of the options, no default: the operator must choose
+```
+
+- `key`: lower case, `[a-z][a-z0-9_.-]*`; the standard names below, or `x-<name>` for others.
+- Segments are separated by `|` and trimmed of surrounding white space. A default or option cannot
+  contain `|`, `{` or `}`.
+- A key may appear several times; the first occurrence defines its default and options, the others
+  are filled in with the same value.
+- Text that is not a placeholder is never changed. `{{ssh_authorized_keys}}` is not a setting (an
+  Owner MAY fill it with the device's authorized keys for configs that list them; keys are normally
+  delivered by fdo.credentials).
+
+### Owner rules
+
+- Value: the device's value for the key, else the default. A placeholder with neither MUST NOT be
+  delivered: the Owner asks its operator for a value (or refuses the assignment).
+- The Owner MUST validate a value before filling it in: against the options when the placeholder has
+  options, else against the rules of a standard name, else as plain text limited to
+  `[A-Za-z0-9 ._:/@+,=-]`.
+- The Owner MUST escape the value for the file's syntax, known from its MIME type: JSON (`+json`):
+  JSON string escaping (placeholders sit inside strings); XML (`+xml`): XML character escaping; other
+  types: no escaping (the validation above keeps values safe).
+- Settings are per device and SHOULD be kept when the device's OS assignment changes; keys the new
+  image does not use are kept and ignored.
+- Settings are not secrets: passwords, keys and tokens are delivered with fdo.credentials.
+
+### Standard setting names
+
+| Key | Meaning | Value | Example |
+|---|---|---|---|
+| `hostname` | Host name of the installed system | RFC 1123 host name or FQDN | `edge-07` |
+| `timezone` | Time zone | IANA time zone name | `America/New_York` |
+| `locale` | Regional formats and character encoding | POSIX locale | `en_US.UTF-8` |
+| `language` | User interface language | ISO 639[-3166] | `en_US` |
+| `keyboard` | Keyboard layout (console / installer) | layout name as the installer expects it | `us` |
+| `ntp-server` | Time source | host name or IP address | `pool.ntp.org` |
+
+A bundle author uses these names where they fit, so that a value set once applies to every OS. Where
+an installer needs a different form (e.g. Windows time zone names), the bundle author uses an `x-`
+key with options rather than overloading a standard name.
+
+Example (Agama profile):
+
+```json
+"localization": { "language": "{{locale|en_US.UTF-8}}", "keyboard": "{{keyboard|us|us|gb|de|fr}}",
+                  "timezone": "{{timezone|UTC}}" },
+"hostname": { "static": "{{hostname|fdo-installed}}" }
+```
 
 ## Examples
 
