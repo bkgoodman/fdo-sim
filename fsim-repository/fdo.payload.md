@@ -786,3 +786,8 @@ Potential future enhancements (informative, not normative):
 These may be standardized in future revisions based on implementation experience.
 
 (Payload signatures, formerly listed here, are now specified: see [Authorization of Payload Delivery](#authorization-of-payload-delivery).)
+
+## Status Reports
+
+`fdo.payload:payload-status` (Device → Owner, no reply): the device's current phase, progress and
+estimated time, as defined in [chunking-strategy.md §Status Reports](chunking-strategy.md#status-reports).

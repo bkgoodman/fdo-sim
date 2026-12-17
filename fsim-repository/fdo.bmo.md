@@ -1024,3 +1024,8 @@ The `fsim` package provides the building blocks used by the CLI:
 | `bmo-meta-url` | `./test_examples.sh bmo-meta-url` | Unsigned meta-payload via CLI + HTTP server |
 | `bmo-meta-signed` | `./test_examples.sh bmo-meta-signed` | Signed meta-payload + tampered-signature negative test |
 | Scenario 8 | `bash tests/supertest/scenario-8-bmo-meta-url.sh` | Full supertest: inline + unsigned + signed + negative |
+
+## Status Reports
+
+`fdo.bmo:image-status` (Device → Owner, no reply): the device's current phase, progress and
+estimated time, as defined in [chunking-strategy.md §Status Reports](chunking-strategy.md#status-reports).

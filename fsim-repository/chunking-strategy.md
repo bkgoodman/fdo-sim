@@ -549,6 +549,68 @@ The owner's transfer is over once it is rejected at `payload-ack`, or once the d
 
 If the owner also offers payloads in such a session, a device that does not want them rejects them at `payload-ack` (e.g. reason 3, Not Applicable) before any data is sent.
 
+## Status Reports
+
+Long operations (downloading and verifying a large image, running an OS installer, first boot) can
+take many minutes. A `*-status` message lets the device tell the owner, in near real time, what it is
+doing, so that a management UI can show "installing, step 3 of 10, about 12 minutes left" and notice
+an operation that has stopped reporting. It is a single message with no reply and no payload; detailed
+output still goes in a [`*-log`](#diagnostic-payloads).
+
+### Message
+
+| Key | Direction | Type | Description |
+| --- | --------- | ---- | ----------- |
+| `*-status` | Device → Owner | `StatusReport` | Current state of an operation (no reply) |
+
+```cddl
+StatusReport = {
+    0: tstr,                 ; phase: standard phase name (below) or implementation-defined text
+    ? 1: StatusState,        ; state of the phase (default "running")
+    ? 2: [done: uint, total: uint, ? unit: tstr],   ; progress, e.g. [3, 10] or [400, 1200, "MiB"]
+    ? 3: uint,               ; eta: estimated seconds until the phase (or the operation) completes
+    ? 4: tstr,               ; message: one-line human-readable detail
+    ? 5: tstr                ; ref: what the report is about, e.g. the payload name
+}
+StatusState = "running" / "done" / "failed"
+```
+
+Standard phase names (an implementation MAY use other text; a UI shows unknown phases as text):
+
+| Phase | Meaning |
+| --- | --- |
+| `downloading` | Receiving or fetching content (image, media, packages) |
+| `verifying` | Checking content (hash, signature, dm-verity setup) |
+| `installing` | Installing the operating system or software |
+| `configuring` | Applying configuration (accounts, keys, packages, settings) |
+| `rebooting` | About to restart (the next report comes from the next boot) |
+| `first-boot` | First start of the installed system |
+| `complete` | The whole operation is finished (`state` "done" or "failed") |
+
+### Requirements
+
+- The device MAY send `*-status` at any point after the owner has activated the FSIM: during a
+  transfer (e.g. while applying a payload), between transfers, or in a session it starts only to report
+  (as for [standalone diagnostic transfers](#standalone-diagnostic-transfers)). It MAY send several.
+- The owner MUST NOT reply to `*-status` and MUST NOT let it change the protocol state of any transfer;
+  `*-result` remains the terminal message of a transfer. A device MUST NOT depend on a status report
+  being processed.
+- The owner SHOULD keep the latest report per device (with the time it was received, and its `ref`),
+  and MAY keep a history. Reports from successive sessions are ordered by receipt time.
+- `eta` and `progress` are advisory. A UI MAY flag a phase as stalled when no report has arrived for
+  well beyond its `eta`.
+- Contents are untrusted data from the authenticated device (as for `*-log`): owners display and
+  record them, never act on them as instructions.
+- Applicability: defined for `fdo.payload` and `fdo.bmo`; other content-transferring FSIMs MAY adopt it.
+
+### Example
+
+```text
+Device → Owner: payload-status { 0: "installing", 2: [3, 10], 3: 720, 4: "Installing packages" }
+...
+Device → Owner: payload-status { 0: "complete", 1: "done", 4: "Install complete" }
+```
+
 ## Authorization of Begin Messages
 
 The `*-begin` message is the point at which a transfer is authorized. For FSIMs that deliver security-sensitive content — bootable images (`fdo.bmo`), OS configuration bundles (`fdo.payload`), firmware parameters (`fdo.bmo:set`) — the message is subject to **authorization** before the receiver accepts and acts on it.
