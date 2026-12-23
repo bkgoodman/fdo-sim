@@ -178,6 +178,12 @@ the device when its OS changes. The device and installer see an ordinary config 
 
 - Value: the device's value for the key, else the default. A placeholder with neither MUST NOT be
   delivered: the Owner asks its operator for a value (or refuses the assignment).
+- How the Owner arrives at a device's value is its own business (not visible to the device). For
+  example, an Owner MAY keep owner-wide defaults that apply to devices without a value of their
+  own, and MAY derive values from what it knows about the device (e.g. a host name pattern
+  `edge-{serial}` filled with the serial number from the ownership voucher). Such a value is
+  validated like any other once derived; a default the placeholder's options do not include does
+  not apply (the placeholder's own default does).
 - The Owner MUST validate a value before filling it in: against the options when the placeholder has
   options, else against the rules of a standard name, else as plain text limited to
   `[A-Za-z0-9 ._:/@+,=-]`.
