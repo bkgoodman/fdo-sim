@@ -14,6 +14,25 @@ its TPM signed. Depends on the TPM spec's default Device key authPolicy
 `PolicyCommandCode(TPM_CC_Certify)` (securing-fdo-in-tpm.bs, Table 12).
 Workstream: `fdo-tpm-quote`.
 
+- [ ] **PRIORITY (Brad 2026-12-23): ServiceInfo message size will break with
+      PQC; fix it in the spec soon.** A single ServiceInfo value must fit
+      the peer's MaxDeviceServiceInfoSz / MaxOwnerServiceInfoSz (default
+      1300). fdo.tpm-quote evidence is already ~2 KB (EK cert ~1 KB, more with
+      a vendor EK chain: Intel PTT sends several KB), sent as one value by
+      fdo-uefi-rs and accepted only because the go-fdo Owner does not enforce
+      the limit. With PQC, a single ML-DSA-65 signature is 3.3 KB and
+      certificates are 5-8 KB, so every FSIM value that carries a signature,
+      a certificate or evidence goes over the limit. Spec has no fragmentation
+      of one ServiceInfo value; go-fdo silently splits a value into
+      consecutive same-key entries and rejoins them (implementation behaviour,
+      not spec). Options: (a) base spec: define value fragmentation
+      (continuation of one key across entries/messages, with IsMore...), or
+      (b) every FSIM with large values uses chunking-strategy.md
+      (begin/data/end), and fdo.tpm-quote evidence becomes a chunked
+      transfer; (c) both: (a) for small overflows, (b) for bulk. Also check
+      the base protocol messages (TO2 ProveOVHdr/ OVNextEntry with PQC keys)
+      against maxDeviceMessageSize / maxOwnerMessageSize. Workstream
+      `fdo-tpm-quote`; WG-TODO "Proposals still being shaped".
 - [ ] Write the spec: key names, CBOR encodings, error codes, example.
 - [ ] Settle the open questions listed in the placeholder (nonce binding,
       EK certificate source, AK lifetime, event log transport, keys

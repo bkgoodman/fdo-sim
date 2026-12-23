@@ -128,6 +128,13 @@ Reference implementation status: policy 1 is implemented and tested
 
 ## Open questions
 
+- [ ] **Message size.** The evidence (EK cert, optional EK chain, AK
+      public key, Certify, Quote, PCR values) is ~2 KB with an RSA EK and
+      several KB with a vendor EK chain, above the default 1300-byte
+      ServiceInfo limit; PQC signatures and certificates make it far
+      larger. Either send it with chunking-strategy.md (`evidence-begin` /
+      `-data-<n>` / `-end`) or rely on a base-spec value fragmentation (see
+      fdo-sim TODO.md, PRIORITY item).
 - [ ] Nonce binding: is an Owner nonce enough (the module runs inside
       the encrypted TO2 session, whose key exchange the Device Key
       signed), or should `qualifyingData` also include a value derived
@@ -338,6 +345,16 @@ FSIM. To make the DI-time data a usable anchor for it:
       inside `TPMS_ATTEST`. The quote is a superset of a plain PCR list: a
       list is only manufacturer-signed device claims, the quote adds "the
       TPM produced these" (given an anchored AK).
+- [ ] **`TPMQuotePayload` key 7: the AK's `TPMT_PUBLIC`** (implemented in
+      go-fdo-quick-di `-tpm-record-pcrs`, 2026-12-23). Without an AK
+      certificate (`PT_TPM_AK_CERT`), nothing in the voucher lets a consumer
+      check the baseline quote's signature. With the AK public key, the
+      manufacturer's voucher signature vouches for the AK, the station has
+      already checked it against the EK, and the Owner can check the quote.
+      When the AK is a fixed-template primary in the Endorsement hierarchy,
+      the Owner can also check that the AK used at onboarding is the same
+      one. Key 3 in quick-di = PCR values concatenated in selection order
+      (as proposed above).
 
 ## References
 
